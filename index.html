@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>한 줄 가계부</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <div class="container">
+
+    <!-- 머리글 -->
+    <header class="header">
+      <h1>한 줄 가계부</h1>
+    </header>
+
+    <!-- 1. 입력 영역 -->
+    <section class="card input-section" aria-labelledby="input-title">
+      <h2 id="input-title" class="section-title">내역 입력</h2>
+
+      <form id="entry-form" class="entry-form" autocomplete="off">
+
+        <!-- 날짜 (script.js에서 오늘 날짜로 채움) -->
+        <div class="field">
+          <label for="date" class="field-label">날짜</label>
+          <input type="date" id="date" name="date" class="input">
+        </div>
+
+        <!-- 구분 (수입/지출) -->
+        <fieldset class="field">
+          <legend class="field-label">구분</legend>
+          <div class="segmented">
+            <input type="radio" id="type-expense" name="type" value="expense" checked>
+            <label for="type-expense">지출</label>
+
+            <input type="radio" id="type-income" name="type" value="income">
+            <label for="type-income">수입</label>
+          </div>
+        </fieldset>
+
+        <!-- 카테고리 -->
+        <div class="field">
+          <label for="category" class="field-label">카테고리</label>
+          <select id="category" name="category" class="input">
+            <option value="식비">식비</option>
+            <option value="교통">교통</option>
+            <option value="쇼핑">쇼핑</option>
+            <option value="생활">생활</option>
+            <option value="기타">기타</option>
+          </select>
+        </div>
+
+        <!-- 내용 -->
+        <div class="field">
+          <label for="description" class="field-label">내용</label>
+          <input type="text" id="description" name="description" class="input"
+                 maxlength="30" placeholder="예: 점심 김밥">
+        </div>
+
+        <!-- 금액 -->
+        <div class="field">
+          <label for="amount" class="field-label">금액</label>
+          <div class="amount-wrap">
+            <input type="number" id="amount" name="amount" class="input amount-input"
+                   min="0" step="1" inputmode="numeric" placeholder="0">
+            <span class="unit">원</span>
+          </div>
+        </div>
+
+        <!-- 추가 버튼 -->
+        <button type="button" id="add-btn" class="add-btn">추가</button>
+      </form>
+    </section>
+
+    <!-- 2. 요약 영역: 총수입 / 총지출 / 잔액 -->
+    <section class="card summary-section" aria-labelledby="summary-title">
+      <h2 id="summary-title" class="section-title">요약</h2>
+      <dl class="summary">
+        <div class="summary-item">
+          <dt class="summary-label">총수입</dt>
+          <dd id="total-income" class="summary-value income">0원</dd>
+        </div>
+        <div class="summary-item">
+          <dt class="summary-label">총지출</dt>
+          <dd id="total-expense" class="summary-value expense">0원</dd>
+        </div>
+        <div class="summary-item balance-item">
+          <dt class="summary-label">잔액</dt>
+          <dd id="balance" class="summary-value">0원</dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- 잔액이 마이너스일 때만 보이는 경고 -->
+    <p id="balance-warning" class="balance-warning" role="alert" hidden>
+      ⚠️ 지출이 수입보다 많아요
+    </p>
+
+    <!-- 3. 내역 목록 영역 -->
+    <section class="card list-section" aria-labelledby="list-title">
+      <h2 id="list-title" class="section-title">내역</h2>
+      <ul id="entry-list" class="entry-list"></ul>
+      <p id="empty-message" class="empty-message">아직 내역이 없어요.</p>
+      <!-- 목록 맨 아래 건수 표시 -->
+      <p id="entry-count" class="entry-count" hidden></p>
+      <!-- 내역 전체 삭제 버튼 (내역이 있을 때만 보임) -->
+      <button type="button" id="clear-btn" class="clear-btn" hidden>전체 삭제</button>
+    </section>
+
+  </div>
+</body>
+</html>
