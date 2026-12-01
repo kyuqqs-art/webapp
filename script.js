@@ -2,7 +2,13 @@
 // 3단계: 빈 칸이 있으면 알림, 추가 후 내용·금액 칸 비우고 내용 칸으로 커서 이동,
 //        날짜 칸은 처음부터 오늘 날짜.
 // 4단계: 항목 삭제 버튼, 총수입·총지출·잔액 요약.
-// (아직 브라우저 저장은 없음 — 새로고침하면 목록이 사라집니다.)
+// 5단계: Supabase 이메일 회원가입 / 로그인 / 로그아웃 (로그인은 새로고침해도 유지).
+// (내역은 아직 Supabase에 저장하지 않음 — 새로고침하면 목록이 사라집니다.)
+
+// ===== Supabase 연결 정보 =====
+// Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
+const SUPABASE_URL = "https://crnyrobugejhntenoikl.supabase.co"; // 예: "https://abcdefgh.supabase.co"
+const SUPABASE_KEY = "sb_publishable_V2fa1rAyQDo2n_ogpogVLQ_oD7Wi1N-"; // Publishable key (sb_publishable_... 또는 anon public 키)
 
 // ===== 화면 요소 가져오기 =====
 const dateInput = document.getElementById("date");
@@ -264,3 +270,209 @@ clearBtn.addEventListener("click", function () {
 
 // 처음 열었을 때 목록 상태 맞추기
 renderList();
+
+
+// =====================================================================
+// ===== 로그인 / 회원가입 (Supabase Auth) =====
+// =====================================================================
+
+// ----- 로그인 관련 화면 요소 -----
+const loadingMessage = document.getElementById("loading-message");
+const authView = document.getElementById("auth-view");
+const appView = document.getElementById("app-view");
+const userBar = document.getElementById("user-bar");
+const userEmailEl = document.getElementById("user-email");
+const logoutBtn = document.getElementById("logout-btn");
+const authForm = document.getElementById("auth-form");
+const authEmailInput = document.getElementById("auth-email");
+const authPasswordInput = document.getElementById("auth-password");
+const authMessage = document.getElementById("auth-message");
+const loginBtn = document.getElementById("login-btn");
+const signupBtn = document.getElementById("signup-btn");
+
+// ----- Supabase 연결 (변수 이름: db) -----
+// CDN이 전역 변수 supabase 를 만들어 주고, 거기서 createClient 로 연결을 만든다.
+// 로그인 정보는 브라우저(localStorage)에 자동 저장돼서 새로고침해도 유지된다.
+let db = null;
+if (typeof supabase === "undefined") {
+  showAuthView();
+  showAuthMessage("Supabase 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해주세요.", "error");
+  setAuthButtonsDisabled(true);
+} else if (!SUPABASE_URL || !SUPABASE_KEY) {
+  showAuthView();
+  showAuthMessage("script.js 맨 위의 SUPABASE_URL, SUPABASE_KEY를 먼저 채워주세요.", "error");
+  setAuthButtonsDisabled(true);
+} else {
+  db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  // 로그인 상태가 바뀔 때마다 실행됨
+  // (처음 열었을 때 / 로그인 / 로그아웃 / 새로고침 후 저장된 로그인 복원 모두 여기로 옴)
+  db.auth.onAuthStateChange(function (event, session) {
+    if (event === "SIGNED_OUT") {
+      // 다른 사람이 이어서 로그인해도 이전 내역이 안 보이도록 비우기
+      entries.length = 0;
+      renderList();
+    }
+    updateView(session);
+  });
+}
+
+// ----- 로그인 여부에 따라 화면 바꾸기 -----
+function updateView(session) {
+  if (session) {
+    // 로그인 됨 → 가계부 화면 + 로그아웃 버튼
+    loadingMessage.hidden = true;
+    authView.hidden = true;
+    appView.hidden = false;
+    userBar.hidden = false;
+    userEmailEl.textContent = session.user.email;
+  } else {
+    // 로그인 안 됨 → 로그인/회원가입 화면
+    showAuthView();
+  }
+}
+
+function showAuthView() {
+  loadingMessage.hidden = true;
+  appView.hidden = true;
+  userBar.hidden = true;
+  userEmailEl.textContent = "";
+  authView.hidden = false;
+}
+
+// ----- 안내 문구 보이기/숨기기 (type: "error" 빨강, "success" 초록) -----
+function showAuthMessage(text, type) {
+  authMessage.textContent = text;
+  authMessage.className = "auth-message " + type;
+  authMessage.hidden = false;
+}
+
+function hideAuthMessage() {
+  authMessage.hidden = true;
+  authMessage.textContent = "";
+}
+
+// ----- 처리 중에는 버튼을 눌러도 반응하지 않게 -----
+function setAuthButtonsDisabled(disabled) {
+  loginBtn.disabled = disabled;
+  signupBtn.disabled = disabled;
+}
+
+// ----- 입력값 확인 (통과하면 { email, password }, 아니면 null) -----
+function readAuthInputs() {
+  const email = authEmailInput.value.trim();
+  const password = authPasswordInput.value;
+
+  if (!email || !password) {
+    showAuthMessage("이메일과 비밀번호를 모두 입력해주세요.", "error");
+    (email ? authPasswordInput : authEmailInput).focus();
+    return null;
+  }
+  if (password.length < 6) {
+    showAuthMessage("비밀번호는 6자 이상이어야 해요.", "error");
+    authPasswordInput.focus();
+    return null;
+  }
+  return { email: email, password: password };
+}
+
+// ----- Supabase 에러를 쉬운 한국어로 바꾸기 -----
+function toKoreanError(error) {
+  switch (error.code) {
+    case "invalid_credentials":
+      return "이메일 또는 비밀번호가 맞지 않아요.";
+    case "email_not_confirmed":
+      return "아직 이메일 인증이 안 됐어요. 받은 메일의 링크를 먼저 눌러주세요.";
+    case "user_already_exists":
+      return "이미 가입된 이메일이에요. 로그인해주세요.";
+    case "weak_password":
+      return "비밀번호가 너무 약해요. 더 길고 복잡하게 만들어주세요.";
+    case "email_address_invalid":
+      return "이메일 주소 형식이 올바르지 않아요.";
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return "요청이 너무 많아요. 잠시 후 다시 시도해주세요.";
+    default:
+      return "문제가 생겼어요: " + error.message;
+  }
+}
+
+// ----- 로그인 (로그인 버튼 클릭 또는 비밀번호 칸에서 Enter) -----
+authForm.addEventListener("submit", async function (event) {
+  event.preventDefault(); // 폼 제출로 페이지가 새로고침되는 것 막기
+  if (!db) return;
+
+  hideAuthMessage();
+  const inputs = readAuthInputs();
+  if (!inputs) return;
+
+  setAuthButtonsDisabled(true);
+  const { error } = await db.auth.signInWithPassword(inputs);
+  setAuthButtonsDisabled(false);
+
+  if (error) {
+    showAuthMessage(toKoreanError(error), "error");
+    return;
+  }
+
+  // 성공하면 onAuthStateChange 가 알아서 가계부 화면으로 바꿔줌
+  authPasswordInput.value = "";
+});
+
+// ----- 회원가입 -----
+signupBtn.addEventListener("click", async function () {
+  if (!db) return;
+
+  hideAuthMessage();
+  const inputs = readAuthInputs();
+  if (!inputs) return;
+
+  // 인증 메일의 링크를 누르면 돌아올 주소 (http/https 로 열었을 때만)
+  const redirectTo = location.protocol.startsWith("http")
+    ? location.origin + location.pathname
+    : undefined;
+
+  setAuthButtonsDisabled(true);
+  const { data, error } = await db.auth.signUp({
+    email: inputs.email,
+    password: inputs.password,
+    options: { emailRedirectTo: redirectTo },
+  });
+  setAuthButtonsDisabled(false);
+
+  if (error) {
+    showAuthMessage(toKoreanError(error), "error");
+    return;
+  }
+
+  // 이메일 인증을 켜 둔 경우, 이미 가입된 이메일이면 에러 대신 빈 identities 가 옴
+  if (data.user && data.user.identities && data.user.identities.length === 0) {
+    showAuthMessage("이미 가입된 이메일이에요. 로그인해주세요.", "error");
+    return;
+  }
+
+  if (!data.session) {
+    // 이메일 인증이 켜져 있음 → 메일 확인 후 로그인해야 함
+    showAuthMessage(
+      "가입 확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해주세요.",
+      "success"
+    );
+    authPasswordInput.value = "";
+  }
+  // data.session 이 있으면(이메일 인증 꺼짐) 바로 로그인된 상태
+  // → onAuthStateChange 가 가계부 화면으로 바꿔줌
+});
+
+// ----- 로그아웃 -----
+logoutBtn.addEventListener("click", async function () {
+  if (!db) return;
+
+  logoutBtn.disabled = true;
+  const { error } = await db.auth.signOut();
+  logoutBtn.disabled = false;
+
+  if (error) {
+    alert("로그아웃 중 문제가 생겼어요: " + error.message);
+  }
+  // 성공하면 onAuthStateChange("SIGNED_OUT") 가 로그인 화면으로 바꿔줌
+});

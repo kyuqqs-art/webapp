@@ -38,8 +38,17 @@ body {
   padding: 24px 16px 48px;
 }
 
+/* hidden 속성이 붙은 요소는 무조건 숨기기 */
+[hidden] {
+  display: none !important;
+}
+
 /* ===== 머리글 ===== */
 .header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
   padding: 0 4px;
 }
