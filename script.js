@@ -8,8 +8,8 @@
 
 // ===== Supabase 연결 정보 =====
 // Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
-const SUPABASE_URL = ""; // 예: "https://abcdefgh.supabase.co"
-const SUPABASE_KEY = ""; // Publishable key (sb_publishable_... 또는 anon public 키)
+const SUPABASE_URL = "https://crnyrobugejhntenoikl.supabase.co"; // 예: "https://abcdefgh.supabase.co"
+const SUPABASE_KEY = "sb_publishable_V2fa1rAyQDo2n_ogpogVLQ_oD7Wi1N-"; // Publishable key (sb_publishable_... 또는 anon public 키)
 
 // ===== 화면 요소 가져오기 =====
 const dateInput = document.getElementById("date");
