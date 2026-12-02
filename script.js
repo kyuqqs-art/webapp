@@ -3,7 +3,8 @@
 //        날짜 칸은 처음부터 오늘 날짜.
 // 4단계: 항목 삭제 버튼, 총수입·총지출·잔액 요약.
 // 5단계: Supabase 이메일 회원가입 / 로그인 / 로그아웃 (로그인은 새로고침해도 유지).
-// (내역은 아직 Supabase에 저장하지 않음 — 새로고침하면 목록이 사라집니다.)
+// 6단계: 추가·목록 조회를 Supabase transactions 테이블로.
+//        (삭제·전체 삭제는 아직 화면에서만 지움 — 새로고침하면 다시 보입니다.)
 
 // ===== Supabase 연결 정보 =====
 // Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
@@ -26,10 +27,14 @@ const entryCount = document.getElementById("entry-count");
 const clearBtn = document.getElementById("clear-btn");
 
 // ===== 내역 저장소 =====
+// Supabase에서 불러온 내 내역을 화면에 그리기 위해 담아 두는 배열
 // 내역 1건 = { id, date, type, category, description, amount }
-// 예: { id: 1732600000000, date: "2026-11-26", type: "expense",
+// 예: { id: 12, date: "2026-11-26", type: "expense",
 //       category: "식비", description: "점심 김밥", amount: 4500 }
 const entries = [];
+
+// 지금 로그인한 사용자 ID (로그아웃 상태면 null)
+let currentUserId = null;
 
 // 구분 값을 화면에 보일 글자로 바꾸기
 const TYPE_LABEL = {
@@ -201,8 +206,29 @@ function renderList() {
   renderSummary();
 }
 
+// ===== Supabase에서 내 내역 불러오기 =====
+// RLS 정책 덕분에 select 하면 자동으로 "내 user_id" 내역만 온다.
+async function loadEntries() {
+  if (!db || !currentUserId) return;
+
+  const { data, error } = await db
+    .from("transactions")
+    .select("id, date, type, category, description, amount")
+    .order("id", { ascending: true }); // 저장한 순서대로 (화면에는 최근 것이 맨 위)
+
+  if (error) {
+    alert("내역을 불러오지 못했어요.\n" + error.message);
+    return;
+  }
+
+  // 배열 내용을 불러온 내역으로 통째로 바꾸고 다시 그리기
+  entries.length = 0;
+  entries.push(...data);
+  renderList();
+}
+
 // ===== "추가" 버튼 클릭 =====
-addBtn.addEventListener("click", function () {
+addBtn.addEventListener("click", async function () {
   const date = dateInput.value;
   const type = document.querySelector('input[name="type"]:checked').value;
   const category = categorySelect.value;
@@ -223,17 +249,32 @@ addBtn.addEventListener("click", function () {
     return;
   }
 
-  // 내역 1건 저장
-  entries.push({
-    id: Date.now(),
+  if (!db || !currentUserId) {
+    alert("로그인한 뒤에 추가할 수 있어요");
+    return;
+  }
+
+  // 내역 1건을 Supabase transactions 테이블에 저장
+  // (저장하는 동안 버튼을 잠가서 두 번 눌러 두 번 저장되는 것 막기)
+  addBtn.disabled = true;
+  const { error } = await db.from("transactions").insert({
+    user_id: currentUserId,
     date: date,
     type: type,
     category: category,
     description: description,
     amount: amount,
   });
+  addBtn.disabled = false;
 
-  renderList();
+  if (error) {
+    // 실패하면 입력한 내용은 그대로 두고 에러만 알려주기
+    alert("저장하지 못했어요.\n" + error.message);
+    return;
+  }
+
+  // 저장 성공 → 내 내역 다시 불러오기
+  await loadEntries();
 
   // 내용·금액 칸 비우고, 내용 칸으로 커서 이동
   descriptionInput.value = "";
@@ -308,11 +349,22 @@ if (typeof supabase === "undefined") {
   // 로그인 상태가 바뀔 때마다 실행됨
   // (처음 열었을 때 / 로그인 / 로그아웃 / 새로고침 후 저장된 로그인 복원 모두 여기로 옴)
   db.auth.onAuthStateChange(function (event, session) {
-    if (event === "SIGNED_OUT") {
-      // 다른 사람이 이어서 로그인해도 이전 내역이 안 보이도록 비우기
+    const newUserId = session ? session.user.id : null;
+
+    if (!newUserId) {
+      // 로그아웃 상태 → 화면의 내역 비우기
+      // (다른 사람이 이어서 로그인해도 이전 내역이 안 보이도록)
+      currentUserId = null;
       entries.length = 0;
       renderList();
+    } else if (newUserId !== currentUserId) {
+      // 새로 로그인했거나, 새로고침 후 로그인이 복원됨 → 내 내역 불러오기
+      // (같은 사람이면 다시 불러오지 않음: 토큰 갱신 때마다 불러오는 것 방지)
+      currentUserId = newUserId;
+      // 이 함수 안에서 바로 Supabase를 부르면 멈출 수 있어서, 살짝 뒤로 미뤄서 실행
+      setTimeout(loadEntries, 0);
     }
+
     updateView(session);
   });
 }
@@ -325,7 +377,7 @@ function updateView(session) {
     authView.hidden = true;
     appView.hidden = false;
     userBar.hidden = false;
-    userEmailEl.textContent = session.user.email;
+    userEmailEl.textContent = "👤 " + session.user.email; // 예: 👤 me@example.com
   } else {
     // 로그인 안 됨 → 로그인/회원가입 화면
     showAuthView();
@@ -364,7 +416,7 @@ function readAuthInputs() {
   const password = authPasswordInput.value;
 
   if (!email || !password) {
-    showAuthMessage("이메일과 비밀번호를 모두 입력해주세요.", "error");
+    showAuthMessage("이메일과 비밀번호를 모두 입력해주세요", "error");
     (email ? authPasswordInput : authEmailInput).focus();
     return null;
   }
@@ -377,24 +429,45 @@ function readAuthInputs() {
 }
 
 // ----- Supabase 에러를 쉬운 한국어로 바꾸기 -----
+// error.code(에러 종류 이름)로 먼저 찾고, code가 없으면 영어 문구로 찾는다.
+// 어느 쪽에도 해당하지 않는 모르는 에러는 원래 문구를 그대로 보여준다.
 function toKoreanError(error) {
-  switch (error.code) {
-    case "invalid_credentials":
-      return "이메일 또는 비밀번호가 맞지 않아요.";
-    case "email_not_confirmed":
-      return "아직 이메일 인증이 안 됐어요. 받은 메일의 링크를 먼저 눌러주세요.";
-    case "user_already_exists":
-      return "이미 가입된 이메일이에요. 로그인해주세요.";
-    case "weak_password":
-      return "비밀번호가 너무 약해요. 더 길고 복잡하게 만들어주세요.";
-    case "email_address_invalid":
-      return "이메일 주소 형식이 올바르지 않아요.";
-    case "over_email_send_rate_limit":
-    case "over_request_rate_limit":
-      return "요청이 너무 많아요. 잠시 후 다시 시도해주세요.";
-    default:
-      return "문제가 생겼어요: " + error.message;
+  const code = error.code || "";
+  const message = error.message || "";
+
+  // 비밀번호가 틀림 (영어: "Invalid login credentials")
+  // Supabase는 보안 때문에 "없는 이메일"과 "틀린 비밀번호"를 구분하지 않고 같은 에러를 줌
+  if (code === "invalid_credentials" || message.includes("Invalid login credentials")) {
+    return "이메일 또는 비밀번호가 틀렸어요. 다시 확인해주세요.";
   }
+
+  // 이미 가입한 이메일 (영어: "User already registered")
+  if (code === "user_already_exists" || message.includes("already registered")) {
+    return "이미 가입한 이메일이에요. 로그인해주세요.";
+  }
+
+  // 비밀번호가 6자보다 짧음 (영어: "Password should be at least 6 characters")
+  if (code === "weak_password" || message.includes("at least 6 characters")) {
+    return "비밀번호는 6자 이상이어야 해요.";
+  }
+
+  // 이메일 인증 전에 로그인 시도 (영어: "Email not confirmed")
+  if (code === "email_not_confirmed" || message.includes("Email not confirmed")) {
+    return "아직 이메일 인증이 안 됐어요. 받은 메일의 링크를 먼저 눌러주세요.";
+  }
+
+  // 이메일 형식이 이상함
+  if (code === "email_address_invalid") {
+    return "이메일 주소 형식이 올바르지 않아요.";
+  }
+
+  // 너무 자주 시도함
+  if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit") {
+    return "요청이 너무 많아요. 잠시 후 다시 시도해주세요.";
+  }
+
+  // 모르는 에러 → 원래 문구 그대로
+  return message;
 }
 
 // ----- 로그인 (로그인 버튼 클릭 또는 비밀번호 칸에서 Enter) -----
@@ -447,7 +520,7 @@ signupBtn.addEventListener("click", async function () {
 
   // 이메일 인증을 켜 둔 경우, 이미 가입된 이메일이면 에러 대신 빈 identities 가 옴
   if (data.user && data.user.identities && data.user.identities.length === 0) {
-    showAuthMessage("이미 가입된 이메일이에요. 로그인해주세요.", "error");
+    showAuthMessage("이미 가입한 이메일이에요. 로그인해주세요.", "error");
     return;
   }
 
