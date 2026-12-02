@@ -5,6 +5,7 @@
 // 5단계: Supabase 이메일 회원가입 / 로그인 / 로그아웃 (로그인은 새로고침해도 유지).
 // 6단계: 추가·목록 조회를 Supabase transactions 테이블로.
 // 7단계: 삭제·전체 삭제도 Supabase transactions 테이블에서 지우기.
+// 8단계: 불러오는 동안 '⏳ 불러오는 중...', 저장하는 동안 추가 버튼 '저장 중...'.
 
 // ===== Supabase 연결 정보 =====
 // Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
@@ -19,6 +20,7 @@ const amountInput = document.getElementById("amount");
 const addBtn = document.getElementById("add-btn");
 const entryList = document.getElementById("entry-list");
 const emptyMessage = document.getElementById("empty-message");
+const listLoading = document.getElementById("list-loading");
 const totalIncomeEl = document.getElementById("total-income");
 const totalExpenseEl = document.getElementById("total-expense");
 const balanceEl = document.getElementById("balance");
@@ -192,7 +194,8 @@ function renderList() {
   }
 
   // 내역이 없을 때만 안내 문구 보이기
-  emptyMessage.hidden = entries.length > 0;
+  // (단, '불러오는 중...'이 보이는 동안에는 같이 보이지 않게 숨김)
+  emptyMessage.hidden = entries.length > 0 || !listLoading.hidden;
 
   // 수입·지출 건수 세기
   let incomeCount = 0;
@@ -224,20 +227,32 @@ function renderList() {
 async function loadEntries() {
   if (!db || !currentUserId) return;
 
-  const { data, error } = await db
-    .from("transactions")
-    .select("id, date, type, category, description, amount")
-    .order("id", { ascending: true }); // 저장한 순서대로 (화면에는 최근 것이 맨 위)
+  // 불러오는 동안: '⏳ 불러오는 중...' 보이고, '아직 내역이 없어요'는 숨기기
+  listLoading.hidden = false;
+  emptyMessage.hidden = true;
 
-  if (error) {
-    alert("내역을 불러오지 못했어요.\n" + error.message);
-    return;
+  try {
+    const { data, error } = await db
+      .from("transactions")
+      .select("id, date, type, category, description, amount")
+      .order("id", { ascending: true }); // 저장한 순서대로 (화면에는 최근 것이 맨 위)
+
+    if (error) {
+      alert("내역을 불러오지 못했어요.\n" + error.message);
+      return;
+    }
+
+    // 배열 내용을 불러온 내역으로 통째로 바꾸기
+    entries.length = 0;
+    entries.push(...data);
+  } catch (err) {
+    // 인터넷이 끊기는 등 예상 못 한 문제
+    alert("내역을 불러오지 못했어요.\n" + err.message);
+  } finally {
+    // 성공하든 실패하든 '불러오는 중...' 숨기고 목록 다시 그리기
+    listLoading.hidden = true;
+    renderList();
   }
-
-  // 배열 내용을 불러온 내역으로 통째로 바꾸고 다시 그리기
-  entries.length = 0;
-  entries.push(...data);
-  renderList();
 }
 
 // ===== "추가" 버튼 클릭 =====
@@ -268,17 +283,29 @@ addBtn.addEventListener("click", async function () {
   }
 
   // 내역 1건을 Supabase transactions 테이블에 저장
-  // (저장하는 동안 버튼을 잠가서 두 번 눌러 두 번 저장되는 것 막기)
+  // 저장하는 동안 버튼을 잠그고 글자를 '저장 중...'으로 (두 번 저장되는 것 막기)
   addBtn.disabled = true;
-  const { error } = await db.from("transactions").insert({
-    user_id: currentUserId,
-    date: date,
-    type: type,
-    category: category,
-    description: description,
-    amount: amount,
-  });
-  addBtn.disabled = false;
+  addBtn.textContent = "저장 중...";
+
+  let error = null;
+  try {
+    const result = await db.from("transactions").insert({
+      user_id: currentUserId,
+      date: date,
+      type: type,
+      category: category,
+      description: description,
+      amount: amount,
+    });
+    error = result.error;
+  } catch (err) {
+    // 인터넷이 끊기는 등 예상 못 한 문제도 실패로 처리
+    error = err;
+  } finally {
+    // 성공하든 실패하든 버튼은 항상 원래대로
+    addBtn.disabled = false;
+    addBtn.textContent = "추가";
+  }
 
   if (error) {
     // 실패하면 입력한 내용은 그대로 두고 에러만 알려주기
