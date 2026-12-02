@@ -4,7 +4,7 @@
 // 4단계: 항목 삭제 버튼, 총수입·총지출·잔액 요약.
 // 5단계: Supabase 이메일 회원가입 / 로그인 / 로그아웃 (로그인은 새로고침해도 유지).
 // 6단계: 추가·목록 조회를 Supabase transactions 테이블로.
-//        (삭제·전체 삭제는 아직 화면에서만 지움 — 새로고침하면 다시 보입니다.)
+// 7단계: 삭제·전체 삭제도 Supabase transactions 테이블에서 지우기.
 
 // ===== Supabase 연결 정보 =====
 // Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
@@ -115,7 +115,7 @@ function createEntryItem(entry) {
   deleteBtn.textContent = "✕";
   deleteBtn.setAttribute("aria-label", entry.description + " 삭제");
   deleteBtn.addEventListener("click", function () {
-    deleteEntry(entry.id);
+    deleteEntry(entry.id, deleteBtn);
   });
 
   // 금액 + 삭제 버튼을 오른쪽에 나란히
@@ -127,15 +127,28 @@ function createEntryItem(entry) {
   return li;
 }
 
-// ===== 내역 1건 삭제 =====
-function deleteEntry(id) {
-  const index = entries.findIndex(function (entry) {
-    return entry.id === id;
-  });
-  if (index === -1) return;
+// ===== 내역 1건 삭제 (Supabase에서 그 id 의 줄을 지움) =====
+async function deleteEntry(id, button) {
+  if (!db || !currentUserId) {
+    alert("로그인한 뒤에 삭제할 수 있어요");
+    return;
+  }
 
-  entries.splice(index, 1); // 배열에서 그 1건만 빼기
-  renderList();
+  // 지우는 동안 그 줄의 ✕ 버튼 잠그기 (여러 번 눌림 방지)
+  button.disabled = true;
+  const { error } = await db
+    .from("transactions")
+    .delete()
+    .eq("id", id); // id 가 같은 줄만 지우기 (RLS 덕분에 남의 내역은 못 지움)
+
+  if (error) {
+    button.disabled = false;
+    alert("삭제하지 못했어요.\n" + error.message);
+    return;
+  }
+
+  // 삭제 성공 → 내 내역 다시 불러오기
+  await loadEntries();
 }
 
 // ===== 금액을 "12,345원" 모양으로 =====
@@ -299,13 +312,31 @@ amountInput.addEventListener("keydown", function (event) {
 });
 
 // ===== "전체 삭제" 버튼 클릭 =====
-clearBtn.addEventListener("click", function () {
+clearBtn.addEventListener("click", async function () {
+  if (!db || !currentUserId) {
+    alert("로그인한 뒤에 삭제할 수 있어요");
+    return;
+  }
+
   // 실수로 누르는 걸 막기 위해 한 번 더 확인
   const ok = confirm(`내역 ${entries.length}건을 모두 삭제할까요?\n삭제하면 되돌릴 수 없어요.`);
   if (!ok) return;
 
-  entries.length = 0; // 배열 비우기 (const라서 새 배열 대입 대신 길이를 0으로)
-  renderList();
+  // 로그인한 사용자(user_id 가 내 ID)의 내역만 모두 지우기
+  clearBtn.disabled = true;
+  const { error } = await db
+    .from("transactions")
+    .delete()
+    .eq("user_id", currentUserId);
+  clearBtn.disabled = false;
+
+  if (error) {
+    alert("전체 삭제하지 못했어요.\n" + error.message);
+    return;
+  }
+
+  // 삭제 성공 → 내 내역 다시 불러오기 (빈 목록이 됨)
+  await loadEntries();
   descriptionInput.focus();
 });
 
