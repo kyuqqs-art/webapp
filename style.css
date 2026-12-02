@@ -475,3 +475,112 @@ body {
 .clear-btn[hidden] {
   display: none;
 }
+
+/* ===== 머리글 오른쪽: 내 이메일 + 로그아웃 ===== */
+.user-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.user-email {
+  font-size: 13px;
+  color: var(--sub-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+
+.logout-btn {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--sub-text);
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.logout-btn:hover {
+  color: #fff;
+  background: var(--sub-text);
+  border-color: var(--sub-text);
+}
+
+.logout-btn:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ===== 로그인 상태 확인 중 문구 ===== */
+.loading-message {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--sub-text);
+  font-size: 14px;
+}
+
+/* ===== 로그인 / 회원가입 화면 ===== */
+.signup-btn {
+  height: 50px;
+  font-size: 17px;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--primary);
+  background: #fff;
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.signup-btn:hover {
+  background: var(--primary-soft);
+}
+
+.signup-btn:focus-visible {
+  outline: 3px solid var(--primary-hover);
+  outline-offset: 2px;
+}
+
+/* 처리 중(비활성) 버튼은 흐리게 */
+.add-btn:disabled,
+.signup-btn:disabled,
+.logout-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 성공/실패 안내 문구 */
+.auth-message {
+  padding: 12px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+}
+
+.auth-message.error {
+  color: var(--expense);
+  background: #fdecec;
+  border: 1.5px solid var(--expense);
+}
+
+.auth-message.success {
+  color: var(--income);
+  background: #e7f5ec;
+  border: 1.5px solid var(--income);
+}
+
+.auth-hint {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--sub-text);
+  text-align: center;
+}
