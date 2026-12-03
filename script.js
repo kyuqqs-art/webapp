@@ -6,6 +6,7 @@
 // 6단계: 추가·목록 조회를 Supabase transactions 테이블로.
 // 7단계: 삭제·전체 삭제도 Supabase transactions 테이블에서 지우기.
 // 8단계: 불러오는 동안 '⏳ 불러오는 중...', 저장하는 동안 추가 버튼 '저장 중...'.
+// 9단계: 해외 결제 금액(USD/JPY/EUR)을 환율로 원화 변환해서 금액칸에 자동 입력.
 
 // ===== Supabase 연결 정보 =====
 // Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
@@ -316,9 +317,10 @@ addBtn.addEventListener("click", async function () {
   // 저장 성공 → 내 내역 다시 불러오기
   await loadEntries();
 
-  // 내용·금액 칸 비우고, 내용 칸으로 커서 이동
+  // 내용·금액·해외 금액 칸 비우고, 내용 칸으로 커서 이동
   descriptionInput.value = "";
   amountInput.value = "";
+  fxAmountInput.value = "";
   descriptionInput.focus();
 });
 
@@ -335,6 +337,83 @@ amountInput.addEventListener("keydown", function (event) {
   if (event.key === "Enter") {
     event.preventDefault();
     addBtn.click();
+  }
+});
+
+// =====================================================================
+// ===== 해외 결제 → 원화 변환 =====
+// =====================================================================
+
+const fxCurrencySelect = document.getElementById("fx-currency");
+const fxAmountInput = document.getElementById("fx-amount");
+const fxBtn = document.getElementById("fx-btn");
+const fxRateText = document.getElementById("fx-rate");
+
+// 고른 통화 1단위가 원화로 얼마인지 가져오기 (예: USD → 1334.9)
+async function fetchKrwRate(currency) {
+  const url = `https://api.frankfurter.dev/v1/latest?base=${currency}&symbols=KRW`;
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error("환율 서버 응답 오류 (" + response.status + ")");
+  }
+
+  const data = await response.json();
+  const rate = data.rates && data.rates.KRW;
+  if (typeof rate !== "number") {
+    throw new Error("환율 정보를 찾을 수 없어요");
+  }
+  return rate;
+}
+
+// "환율 적용" 버튼 클릭
+fxBtn.addEventListener("click", async function () {
+  const currency = fxCurrencySelect.value;
+  const fxText = fxAmountInput.value.trim();
+
+  // 해외 금액이 비어 있으면 알림
+  if (!fxText) {
+    alert("해외 금액을 입력해주세요");
+    fxAmountInput.focus();
+    return;
+  }
+
+  // 0보다 큰 숫자만 (해외 금액은 12.99 처럼 소수점 가능)
+  const fxAmount = Number(fxText);
+  if (!Number.isFinite(fxAmount) || fxAmount <= 0) {
+    alert("해외 금액은 0보다 큰 숫자로 입력해주세요");
+    fxAmountInput.focus();
+    return;
+  }
+
+  // 가져오는 동안 버튼 잠그기
+  fxBtn.disabled = true;
+  fxBtn.textContent = "가져오는 중...";
+
+  try {
+    const rate = await fetchKrwRate(currency);
+
+    // 원화로 계산하고 반올림해서 금액칸에 넣기
+    amountInput.value = Math.round(fxAmount * rate);
+
+    // 적용된 환율을 작게 표시 (예: 1 USD = 1,334.9원)
+    fxRateText.textContent =
+      `1 ${currency} = ${rate.toLocaleString("ko-KR", { maximumFractionDigits: 4 })}원`;
+    fxRateText.hidden = false;
+  } catch (err) {
+    alert("환율을 가져오지 못했어요.\n" + err.message);
+  } finally {
+    // 성공하든 실패하든 버튼은 원래대로
+    fxBtn.disabled = false;
+    fxBtn.textContent = "환율 적용";
+  }
+});
+
+// 해외 금액 칸에서 Enter → 환율 적용
+fxAmountInput.addEventListener("keydown", function (event) {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    fxBtn.click();
   }
 });
 

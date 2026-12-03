@@ -593,3 +593,75 @@ body {
   font-size: 14px;
   font-weight: 600;
 }
+
+/* ===== 해외 결제 → 원화 변환 ===== */
+.field-optional {
+  font-weight: 500;
+  color: #6b7280;
+}
+
+/* 통화 선택 + 해외 금액 + 환율 적용 버튼을 한 줄에 */
+.fx-row {
+  display: flex;
+  gap: 8px;
+}
+
+.fx-currency {
+  flex: 0 0 88px;
+  padding: 0 10px;
+}
+
+.fx-amount {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+
+/* 해외 금액 칸의 위아래 화살표 숨기기 */
+.fx-amount::-webkit-outer-spin-button,
+.fx-amount::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.fx-amount {
+  -moz-appearance: textfield;
+}
+
+.fx-btn {
+  flex-shrink: 0;
+  height: 46px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.fx-btn:hover {
+  color: #fff;
+  background: var(--primary);
+}
+
+.fx-btn:focus-visible {
+  outline: 3px solid var(--primary-hover);
+  outline-offset: 2px;
+}
+
+.fx-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 적용된 환율 (작은 글씨) */
+.fx-rate {
+  font-size: 12px;
+  color: var(--sub-text);
+  text-align: right;
+}
