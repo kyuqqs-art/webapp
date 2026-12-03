@@ -665,3 +665,9 @@ body {
   color: var(--sub-text);
   text-align: right;
 }
+
+/* ===== 카테고리별 지출 도넛 차트 ===== */
+.chart-wrap {
+  position: relative; /* Chart.js가 이 상자 크기에 맞춰 그림 */
+  height: 280px;
+}

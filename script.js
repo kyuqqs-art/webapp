@@ -8,6 +8,7 @@
 // 8단계: 불러오는 동안 '⏳ 불러오는 중...', 저장하는 동안 추가 버튼 '저장 중...'.
 // 9단계: 해외 결제 금액(USD/JPY/EUR)을 환율로 원화 변환해서 금액칸에 자동 입력.
 // 10단계: 구분(지출/수입)에 따라 카테고리 목록이 바뀜 + 카테고리 선택칸에도 이모지.
+// 11단계: Chart.js 도넛 차트로 카테고리별 지출 합계 (처음 한 번 만들고 이후엔 update()).
 
 // ===== Supabase 연결 정보 =====
 // Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
@@ -258,6 +259,123 @@ function renderList() {
 
   // 목록이 바뀔 때마다 요약도 같이 갱신
   renderSummary();
+
+  // 카테고리별 지출 차트도 같이 갱신
+  renderChart();
+}
+
+// =====================================================================
+// ===== 카테고리별 지출 도넛 차트 (Chart.js) =====
+// =====================================================================
+
+const chartWrap = document.getElementById("chart-wrap");
+const chartEmpty = document.getElementById("chart-empty");
+const chartCanvas = document.getElementById("category-chart");
+
+// 지출 카테고리별 조각 색
+const CATEGORY_COLORS = {
+  식비: "#f59e0b", // 주황
+  교통: "#3b82f6", // 파랑
+  쇼핑: "#ec4899", // 분홍
+  생활: "#10b981", // 초록
+  기타: "#8b5cf6", // 보라
+};
+const DEFAULT_COLOR = "#9ca3af"; // 목록에 없는 카테고리는 회색
+
+// 차트는 처음 한 번만 만들고, 그다음부터는 이 변수에 담아 둔 차트를 update() 한다
+let categoryChart = null;
+
+// 지출만 모아서 카테고리별 합계 구하기 → { labels, values, colors }
+function getExpenseTotals() {
+  const totals = {};
+  for (const entry of entries) {
+    if (entry.type !== "expense") continue; // 수입은 빼기
+    totals[entry.category] = (totals[entry.category] || 0) + entry.amount;
+  }
+
+  // 정해 둔 지출 카테고리 순서대로, 그다음 목록에 없는 카테고리
+  const order = CATEGORIES.expense.concat(
+    Object.keys(totals).filter(function (name) {
+      return !CATEGORIES.expense.includes(name);
+    })
+  );
+
+  const labels = [];
+  const values = [];
+  const colors = [];
+  for (const name of order) {
+    if (!totals[name]) continue; // 쓴 돈이 없는 카테고리는 조각을 만들지 않음
+    labels.push((CATEGORY_EMOJI[name] || "📌") + " " + name);
+    values.push(totals[name]);
+    colors.push(CATEGORY_COLORS[name] || DEFAULT_COLOR);
+  }
+  return { labels: labels, values: values, colors: colors };
+}
+
+function renderChart() {
+  // Chart.js를 못 불러왔으면 차트 대신 안내만
+  if (typeof Chart === "undefined") {
+    chartWrap.hidden = true;
+    chartEmpty.hidden = false;
+    chartEmpty.textContent = "차트를 불러오지 못했어요. 인터넷 연결을 확인해주세요.";
+    return;
+  }
+
+  const { labels, values, colors } = getExpenseTotals();
+  const hasData = values.length > 0;
+
+  // 지출이 없으면 차트 숨기고 안내 문구
+  chartWrap.hidden = !hasData;
+  chartEmpty.hidden = hasData;
+  if (!hasData) return;
+
+  if (!categoryChart) {
+    // ----- 처음 한 번만: 차트 만들기 -----
+    categoryChart = new Chart(chartCanvas, {
+      type: "doughnut",
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            data: values,
+            backgroundColor: colors, // 조각마다 다른 색
+            borderColor: "#ffffff",
+            borderWidth: 2,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false, // .chart-wrap 높이에 맞추기
+        cutout: "60%", // 가운데 구멍 크기
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { boxWidth: 12, padding: 14 },
+          },
+          tooltip: {
+            callbacks: {
+              // 마우스를 올리면 "🍚 식비: 12,000원 (35%)" 처럼
+              label: function (context) {
+                const value = context.parsed;
+                const sum = context.dataset.data.reduce(function (a, b) {
+                  return a + b;
+                }, 0);
+                const percent = Math.round((value / sum) * 100);
+                return ` ${context.label}: ${formatWon(value)} (${percent}%)`;
+              },
+            },
+          },
+        },
+      },
+    });
+  } else {
+    // ----- 그다음부터: 데이터만 바꾸고 update() -----
+    categoryChart.data.labels = labels;
+    categoryChart.data.datasets[0].data = values;
+    categoryChart.data.datasets[0].backgroundColor = colors;
+    categoryChart.update();
+  }
 }
 
 // ===== Supabase에서 내 내역 불러오기 =====

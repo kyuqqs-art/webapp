@@ -8,6 +8,8 @@
 
   <!-- Supabase 라이브러리 (CDN). 반드시 script.js보다 위에 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <!-- Chart.js 라이브러리 (CDN). 이것도 script.js보다 위에 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js" defer></script>
   <script src="script.js" defer></script>
 </head>
 <body>
@@ -157,6 +159,17 @@
       <p id="balance-warning" class="balance-warning" role="alert" hidden>
         ⚠️ 지출이 수입보다 많아요
       </p>
+
+      <!-- 카테고리별 지출 도넛 차트 -->
+      <section class="card chart-section" aria-labelledby="chart-title">
+        <h2 id="chart-title" class="section-title">카테고리별 지출</h2>
+        <!-- 지출이 있을 때만 차트 보이기 -->
+        <div id="chart-wrap" class="chart-wrap" hidden>
+          <canvas id="category-chart" aria-label="카테고리별 지출 도넛 차트" role="img"></canvas>
+        </div>
+        <!-- 지출이 하나도 없을 때 안내 -->
+        <p id="chart-empty" class="empty-message">아직 지출 내역이 없어요.</p>
+      </section>
 
       <!-- 3. 내역 목록 영역 -->
       <section class="card list-section" aria-labelledby="list-title">
