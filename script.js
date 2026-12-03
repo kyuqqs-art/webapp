@@ -7,6 +7,7 @@
 // 7단계: 삭제·전체 삭제도 Supabase transactions 테이블에서 지우기.
 // 8단계: 불러오는 동안 '⏳ 불러오는 중...', 저장하는 동안 추가 버튼 '저장 중...'.
 // 9단계: 해외 결제 금액(USD/JPY/EUR)을 환율로 원화 변환해서 금액칸에 자동 입력.
+// 10단계: 구분(지출/수입)에 따라 카테고리 목록이 바뀜 + 카테고리 선택칸에도 이모지.
 
 // ===== Supabase 연결 정보 =====
 // Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
@@ -45,14 +46,50 @@ const TYPE_LABEL = {
   income: "수입",
 };
 
-// 카테고리별 이모지 (목록에 표시할 때 앞에 붙임)
+// 구분(지출/수입)마다 고를 수 있는 카테고리
+const CATEGORIES = {
+  expense: ["식비", "교통", "쇼핑", "생활", "기타"],
+  income: ["월급", "용돈", "기타"],
+};
+
+// 카테고리별 이모지 (목록과 카테고리 선택칸에 앞에 붙임)
 const CATEGORY_EMOJI = {
   식비: "🍚",
   교통: "🚌",
   쇼핑: "🛍️",
   생활: "🏠",
+  월급: "💰",
+  용돈: "🎁",
   기타: "📦",
 };
+
+// ===== 구분에 맞게 카테고리 선택칸 다시 채우기 =====
+// 화면에는 "🍚 식비"처럼 이모지와 함께 보이고, 저장되는 값은 "식비" 글자만.
+function renderCategoryOptions(type) {
+  const previous = categorySelect.value; // 바꾸기 전에 고른 카테고리
+  const names = CATEGORIES[type];
+
+  categorySelect.innerHTML = "";
+  for (const name of names) {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = (CATEGORY_EMOJI[name] || "📌") + " " + name;
+    categorySelect.append(option);
+  }
+
+  // 전에 고른 카테고리가 새 목록에도 있으면(예: 기타) 그대로 유지, 없으면 첫 번째
+  categorySelect.value = names.includes(previous) ? previous : names[0];
+}
+
+// 구분(지출/수입)을 바꿀 때마다 카테고리 목록 바꾸기
+document.querySelectorAll('input[name="type"]').forEach(function (radio) {
+  radio.addEventListener("change", function () {
+    renderCategoryOptions(radio.value);
+  });
+});
+
+// 처음 열었을 때도 지금 선택된 구분에 맞게 채우기
+renderCategoryOptions(document.querySelector('input[name="type"]:checked').value);
 
 // ===== 날짜 칸 기본값: 오늘 =====
 function getToday() {
