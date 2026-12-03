@@ -671,3 +671,24 @@ body {
   position: relative; /* Chart.js가 이 상자 크기에 맞춰 그림 */
   height: 280px;
 }
+
+/* ===== 맨 위 월 선택 ===== */
+.month-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.month-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.month-input {
+  width: auto;
+  min-width: 170px;
+}

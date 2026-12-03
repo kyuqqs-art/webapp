@@ -61,6 +61,12 @@
     <!-- ===== 로그인 후 화면: 가계부 ===== -->
     <div id="app-view" hidden>
 
+      <!-- 맨 위: 월 선택 (고른 달의 내역·건수·합계·차트만 보임) -->
+      <section class="card month-section">
+        <label for="month-filter" class="month-label">📅 기간</label>
+        <input type="month" id="month-filter" class="input month-input">
+      </section>
+
       <!-- 1. 입력 영역 -->
       <section class="card input-section" aria-labelledby="input-title">
         <h2 id="input-title" class="section-title">내역 입력</h2>
@@ -168,7 +174,7 @@
           <canvas id="category-chart" aria-label="카테고리별 지출 도넛 차트" role="img"></canvas>
         </div>
         <!-- 지출이 하나도 없을 때 안내 -->
-        <p id="chart-empty" class="empty-message">아직 지출 내역이 없어요.</p>
+        <p id="chart-empty" class="empty-message">이 기간의 지출이 없어요.</p>
       </section>
 
       <!-- 3. 내역 목록 영역 -->
@@ -177,7 +183,7 @@
         <ul id="entry-list" class="entry-list"></ul>
         <!-- 내역을 불러오는 동안만 보이는 안내 -->
         <p id="list-loading" class="list-loading" role="status" hidden>⏳ 불러오는 중...</p>
-        <p id="empty-message" class="empty-message">아직 내역이 없어요.</p>
+        <p id="empty-message" class="empty-message">이 기간의 내역이 없어요.</p>
         <!-- 목록 맨 아래 건수 표시 -->
         <p id="entry-count" class="entry-count" hidden></p>
         <!-- 내역 전체 삭제 버튼 (내역이 있을 때만 보임) -->

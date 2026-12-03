@@ -9,6 +9,7 @@
 // 9단계: 해외 결제 금액(USD/JPY/EUR)을 환율로 원화 변환해서 금액칸에 자동 입력.
 // 10단계: 구분(지출/수입)에 따라 카테고리 목록이 바뀜 + 카테고리 선택칸에도 이모지.
 // 11단계: Chart.js 도넛 차트로 카테고리별 지출 합계 (처음 한 번 만들고 이후엔 update()).
+// 12단계: 맨 위 월 선택칸 — 고른 달의 내역·건수·합계·차트만 보이기 (전체 내역은 그대로).
 
 // ===== Supabase 연결 정보 =====
 // Supabase 대시보드 > Project Settings > API 에서 복사해서 따옴표 안에 붙여넣으세요.
@@ -102,6 +103,15 @@ function getToday() {
 }
 
 dateInput.value = getToday();
+
+// ===== 월 선택칸: 처음에는 이번 달 =====
+const monthInput = document.getElementById("month-filter");
+monthInput.value = getToday().slice(0, 7); // "2026-12-03" → "2026-12"
+
+// 달을 바꾸면 그 달 기준으로 목록·건수·요약·차트 다시 그리기
+monthInput.addEventListener("change", function () {
+  renderList();
+});
 
 // ===== 내역 1건을 목록 한 줄(li)로 만들기 =====
 function createEntryItem(entry) {
@@ -197,12 +207,23 @@ function formatWon(number) {
   return number.toLocaleString("ko-KR") + "원";
 }
 
-// ===== 총수입·총지출·잔액 다시 계산해서 보여주기 =====
-function renderSummary() {
+// ===== 월 선택: 고른 달의 내역만 골라내기 =====
+// 전체 내역(entries)은 그대로 두고, 화면에 보여줄 때만 걸러서 쓴다.
+function getVisibleEntries() {
+  const month = monthInput.value; // 예: "2026-12"
+  if (!month) return entries; // 월 칸을 비우면 전체 보이기
+
+  return entries.filter(function (entry) {
+    return entry.date.startsWith(month); // "2026-12-03" 은 "2026-12" 로 시작
+  });
+}
+
+// ===== 총수입·총지출·잔액 다시 계산해서 보여주기 (고른 달 기준) =====
+function renderSummary(visible) {
   let totalIncome = 0;
   let totalExpense = 0;
 
-  for (const entry of entries) {
+  for (const entry of visible) {
     if (entry.type === "income") {
       totalIncome += entry.amount;
     } else {
@@ -223,24 +244,27 @@ function renderSummary() {
   balanceWarning.hidden = balance >= 0;
 }
 
-// ===== 저장된 내역으로 목록 다시 그리기 =====
+// ===== 저장된 내역으로 목록 다시 그리기 (고른 달만) =====
 function renderList() {
+  // 고른 달의 내역만 골라내기
+  const visible = getVisibleEntries();
+
   entryList.innerHTML = "";
 
   // 최근에 추가한 내역이 맨 위에 오도록 뒤에서부터 그리기
-  for (let i = entries.length - 1; i >= 0; i--) {
-    entryList.append(createEntryItem(entries[i]));
+  for (let i = visible.length - 1; i >= 0; i--) {
+    entryList.append(createEntryItem(visible[i]));
   }
 
-  // 내역이 없을 때만 안내 문구 보이기
+  // 이 기간에 내역이 없을 때만 안내 문구 보이기
   // (단, '불러오는 중...'이 보이는 동안에는 같이 보이지 않게 숨김)
-  emptyMessage.hidden = entries.length > 0 || !listLoading.hidden;
+  emptyMessage.hidden = visible.length > 0 || !listLoading.hidden;
 
-  // 수입·지출 건수 세기
+  // 수입·지출 건수 세기 (고른 달 기준)
   let incomeCount = 0;
   let expenseCount = 0;
 
-  for (const entry of entries) {
+  for (const entry of visible) {
     if (entry.type === "income") {
       incomeCount++;
     } else {
@@ -249,19 +273,19 @@ function renderList() {
   }
 
   entryCount.textContent =
-    `내역 ${entries.length}건 - 수입 ${incomeCount}건, 지출 ${expenseCount}건`;
+    `내역 ${visible.length}건 - 수입 ${incomeCount}건, 지출 ${expenseCount}건`;
 
-  // 내역이 없을 땐 숨기기 ("아직 내역이 없어요"가 대신 보이니까)
-  entryCount.hidden = entries.length === 0;
+  // 이 기간에 내역이 없을 땐 숨기기 ("이 기간의 내역이 없어요"가 대신 보이니까)
+  entryCount.hidden = visible.length === 0;
 
-  // 전체 삭제 버튼도 내역이 있을 때만 보이기
+  // 전체 삭제 버튼은 모든 달을 지우므로, 전체 내역이 하나라도 있으면 보이기
   clearBtn.hidden = entries.length === 0;
 
-  // 목록이 바뀔 때마다 요약도 같이 갱신
-  renderSummary();
+  // 목록이 바뀔 때마다 요약도 같이 갱신 (고른 달 기준)
+  renderSummary(visible);
 
-  // 카테고리별 지출 차트도 같이 갱신
-  renderChart();
+  // 카테고리별 지출 차트도 같이 갱신 (고른 달 기준)
+  renderChart(visible);
 }
 
 // =====================================================================
@@ -286,9 +310,9 @@ const DEFAULT_COLOR = "#9ca3af"; // 목록에 없는 카테고리는 회색
 let categoryChart = null;
 
 // 지출만 모아서 카테고리별 합계 구하기 → { labels, values, colors }
-function getExpenseTotals() {
+function getExpenseTotals(visible) {
   const totals = {};
-  for (const entry of entries) {
+  for (const entry of visible) {
     if (entry.type !== "expense") continue; // 수입은 빼기
     totals[entry.category] = (totals[entry.category] || 0) + entry.amount;
   }
@@ -312,7 +336,7 @@ function getExpenseTotals() {
   return { labels: labels, values: values, colors: colors };
 }
 
-function renderChart() {
+function renderChart(visible) {
   // Chart.js를 못 불러왔으면 차트 대신 안내만
   if (typeof Chart === "undefined") {
     chartWrap.hidden = true;
@@ -321,7 +345,7 @@ function renderChart() {
     return;
   }
 
-  const { labels, values, colors } = getExpenseTotals();
+  const { labels, values, colors } = getExpenseTotals(visible);
   const hasData = values.length > 0;
 
   // 지출이 없으면 차트 숨기고 안내 문구
@@ -383,7 +407,7 @@ function renderChart() {
 async function loadEntries() {
   if (!db || !currentUserId) return;
 
-  // 불러오는 동안: '⏳ 불러오는 중...' 보이고, '아직 내역이 없어요'는 숨기기
+  // 불러오는 동안: '⏳ 불러오는 중...' 보이고, '이 기간의 내역이 없어요'는 숨기기
   listLoading.hidden = false;
   emptyMessage.hidden = true;
 
@@ -467,6 +491,11 @@ addBtn.addEventListener("click", async function () {
     // 실패하면 입력한 내용은 그대로 두고 에러만 알려주기
     alert("저장하지 못했어요.\n" + error.message);
     return;
+  }
+
+  // 다른 달 날짜로 추가했다면, 방금 추가한 내역이 보이도록 그 달로 바꾸기
+  if (monthInput.value && !date.startsWith(monthInput.value)) {
+    monthInput.value = date.slice(0, 7);
   }
 
   // 저장 성공 → 내 내역 다시 불러오기
@@ -580,7 +609,10 @@ clearBtn.addEventListener("click", async function () {
   }
 
   // 실수로 누르는 걸 막기 위해 한 번 더 확인
-  const ok = confirm(`내역 ${entries.length}건을 모두 삭제할까요?\n삭제하면 되돌릴 수 없어요.`);
+  // 월 선택과 상관없이 모든 달이 지워진다는 걸 분명히 알려주기
+  const ok = confirm(
+    `다른 달을 포함한 모든 내역을 지울까요?\n(전체 ${entries.length}건 · 삭제하면 되돌릴 수 없어요)`
+  );
   if (!ok) return;
 
   // 로그인한 사용자(user_id 가 내 ID)의 내역만 모두 지우기
